@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+
+# Virtual environment
+venv/
+.venv/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs & state (runtime artifacts)
+hj212_simulator.log
+hj212_state.json
+
+# OS
+.DS_Store
+Thumbs.db

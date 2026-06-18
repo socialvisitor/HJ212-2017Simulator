@@ -1,0 +1,426 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HJ212-2017 协议模拟器 - 实时通信监控</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif; background: #1a1a2e; color: #e0e0e0; height: 100vh; display: flex; flex-direction: column; }
+        .header { background: linear-gradient(135deg, #0d47a1, #1565c0); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+        .header h1 { font-size: 18px; font-weight: 600; color: #fff; }
+        .header .badge { background: rgba(255,255,255,0.15); padding: 4px 12px; border-radius: 12px; font-size: 12px; margin-left: 8px; }
+        .header .status-group { display: flex; gap: 6px; align-items: center; }
+        .live-dot { width: 8px; height: 8px; border-radius: 50%; background: #4caf50; display: inline-block; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+        .main { display: flex; flex: 1; overflow: hidden; }
+        .sidebar { width: 380px; flex-shrink: 0; background: #16213e; border-right: 1px solid #2a3a5c; display: flex; flex-direction: column; overflow-y: auto; }
+        .panel { background: #1e2d4a; margin: 8px; border-radius: 6px; overflow: hidden; }
+        .panel-header { padding: 10px 14px; background: #253553; font-size: 13px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+        .panel-body { padding: 10px 14px; max-height: 300px; overflow-y: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        th, td { padding: 5px 8px; text-align: left; border-bottom: 1px solid #2a3a5c; }
+        th { color: #8ab4f8; font-weight: 600; }
+        tr:hover { background: #253553; }
+        .btn { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border: none; border-radius: 4px; font-size: 11px; cursor: pointer; transition: all 0.2s; font-family: inherit; }
+        .btn-blue { background: #1565c0; color: #fff; }
+        .btn-blue:hover { background: #0d47a1; }
+        .btn-red { background: #c62828; color: #fff; }
+        .btn-red:hover { background: #b71c1c; }
+        .btn-outline { background: transparent; color: #8ab4f8; border: 1px solid #2a3a5c; }
+        .btn-outline:hover { background: #253553; }
+        .btn-group { display: flex; gap: 4px; flex-wrap: wrap; }
+        .input-sm { width: 60px; padding: 3px 6px; background: #16213e; border: 1px solid #2a3a5c; color: #e0e0e0; border-radius: 3px; font-size: 11px; text-align: center; font-family: inherit; }
+        .input-sm:focus { outline: none; border-color: #1565c0; }
+        .val { color: #4fc3f7; font-weight: 600; font-family: 'Consolas', monospace; }
+        .config-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+        .config-row label { font-size: 11px; color: #8ab4f8; display: block; margin-bottom: 2px; }
+        .config-row input { padding: 4px 8px; background: #16213e; border: 1px solid #2a3a5c; color: #e0e0e0; border-radius: 3px; font-size: 12px; font-family: 'Consolas', monospace; }
+        .config-row input:focus { outline: none; border-color: #1565c0; }
+        .content { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+        .log-toolbar { padding: 8px 16px; background: #16213e; border-bottom: 1px solid #2a3a5c; display: flex; justify-content: space-between; align-items: center; flex-shrink: 0; }
+        .log-toolbar .title { font-size: 14px; font-weight: 600; }
+        .log-container { flex: 1; overflow-y: auto; padding: 8px; font-family: 'Consolas', 'Courier New', monospace; }
+        .packet-entry { margin-bottom: 8px; border-radius: 6px; overflow: hidden; border: 1px solid #2a3a5c; }
+        .packet-entry.recv { border-left: 3px solid #4caf50; }
+        .packet-entry.send { border-left: 3px solid #ff9800; }
+        .packet-meta { padding: 6px 12px; background: #1e2d4a; display: flex; align-items: center; gap: 10px; font-size: 12px; cursor: pointer; user-select: none; }
+        .packet-meta:hover { background: #253553; }
+        .dir-badge { padding: 2px 8px; border-radius: 3px; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
+        .dir-badge.recv { background: #1b5e20; color: #4caf50; }
+        .dir-badge.send { background: #e65100; color: #ff9800; }
+        .meta-cn { color: #4fc3f7; font-weight: 600; }
+        .meta-time { color: #9e9e9e; }
+        .meta-info { color: #8ab4f8; }
+        .packet-body { padding: 8px 12px; background: #0d1322; font-size: 11px; line-height: 1.7; word-break: break-all; display: none; }
+        .packet-entry.expanded .packet-body { display: block; }
+        .pkt-raw { color: #a5d6a7; white-space: pre-wrap; }
+        .pkt-raw.send-raw { color: #ffcc80; }
+        .expand-icon { transition: transform 0.2s; font-size: 10px; }
+        .packet-entry.expanded .expand-icon { transform: rotate(90deg); }
+        .empty-log { text-align: center; padding: 60px 20px; color: #546e7a; }
+        .empty-log .icon { font-size: 48px; margin-bottom: 12px; }
+        .scroll-bottom { position: fixed; bottom: 16px; right: 24px; background: #1565c0; color: #fff; border: none; border-radius: 50%; width: 36px; height: 36px; font-size: 18px; cursor: pointer; opacity: 0.7; transition: opacity 0.2s; display: none; }
+        .scroll-bottom:hover { opacity: 1; }
+        .toast { position: fixed; top: 50px; right: 20px; background: #323232; color: #fff; padding: 10px 18px; border-radius: 6px; font-size: 12px; z-index: 9999; opacity: 0; transform: translateY(-10px); transition: all 0.3s; pointer-events: none; }
+        .toast.show { opacity: 1; transform: translateY(0); }
+        .toast.ok { background: #2e7d32; }
+        .toast.err { background: #c62828; }
+        .status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; }
+        .status-online { background: #4caf50; }
+        .status-offline { background: #757575; }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #16213e; }
+        ::-webkit-scrollbar-thumb { background: #2a3a5c; border-radius: 3px; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <div style="display:flex;align-items:center;gap:10px;">
+            <h1>HJ212-2017 协议模拟器</h1>
+            <span><span class="live-dot" id="liveDot" style="display:none;"></span></span>
+        </div>
+        <div class="status-group">
+            <span class="badge" id="connCount">连接: 0</span>
+            <span class="badge" id="logCount">报文: 0</span>
+            <span class="badge">TCP:8091 | Web:8090</span>
+        </div>
+    </div>
+
+    <div class="main">
+        <!-- 左侧面板 -->
+        <div class="sidebar">
+            <!-- 监测因子 -->
+            <div class="panel">
+                <div class="panel-header">
+                    <span>📊 监测因子</span>
+                    <div class="btn-group">
+                        <button class="btn btn-red btn-sm" onclick="setAllZero()">归零</button>
+                        <button class="btn btn-outline btn-sm" onclick="resetDefault()">默认</button>
+                    </div>
+                </div>
+                <div class="panel-body" style="max-height:320px;">
+                    <table>
+                        <thead><tr><th>因子</th><th>名称</th><th>当前值</th><th>操作</th></tr></thead>
+                        <tbody id="factorsTable"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 连接列表 -->
+            <div class="panel">
+                <div class="panel-header"><span>🔗 连接列表</span></div>
+                <div class="panel-body" style="max-height:120px;">
+                    <table>
+                        <thead><tr><th>#</th><th>地址</th><th>报文数</th><th>状态</th></tr></thead>
+                        <tbody id="connTable"></tbody>
+                    </table>
+                    <div id="noConn" style="text-align:center;padding:16px;color:#546e7a;display:none;">暂无连接</div>
+                </div>
+            </div>
+
+            <!-- 参数配置 -->
+            <div class="panel">
+                <div class="panel-header">
+                    <span>⚙️ 参数</span>
+                    <button class="btn btn-blue btn-sm" onclick="updateConfig()">应用</button>
+                </div>
+                <div class="panel-body">
+                    <div class="config-row">
+                        <div><label>ST</label><input id="cfgST" value="39" style="width:50px;"></div>
+                        <div><label>MN</label><input id="cfgMN" value="SIMULATOR001" style="width:140px;"></div>
+                        <div><label>PW</label><input id="cfgPW" value="123456" style="width:80px;"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 推送控制 -->
+            <div class="panel">
+                <div class="panel-header"><span>📡 手动推送</span></div>
+                <div class="panel-body">
+                    <div class="btn-group">
+                        <button class="btn btn-blue btn-sm" onclick="manualPush('2011')">实时 2011</button>
+                        <button class="btn btn-blue btn-sm" onclick="manualPush('2051')">分钟 2051</button>
+                        <button class="btn btn-blue btn-sm" onclick="manualPush('2061')">小时 2061</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧通信日志 -->
+        <div class="content">
+            <div class="log-toolbar">
+                <span class="title">📡 实时通信报文</span>
+                <div class="btn-group">
+                    <button class="btn btn-outline btn-sm" id="btnAutoScroll" onclick="toggleAutoScroll()" title="自动滚动">📌 自动滚动</button>
+                    <button class="btn btn-outline btn-sm" onclick="expandAll()">展开全部</button>
+                    <button class="btn btn-outline btn-sm" onclick="collapseAll()">折叠全部</button>
+                    <button class="btn btn-red btn-sm" onclick="clearLogs()">清空</button>
+                </div>
+            </div>
+            <div class="log-container" id="logContainer">
+                <div class="empty-log" id="emptyLog">
+                    <div class="icon">⏳</div>
+                    <div>等待通信报文...</div>
+                    <div style="font-size:11px;margin-top:8px;">客户端连接 TCP:8091 后将在此实时显示收发报文</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <button class="scroll-bottom" id="btnScrollBottom" onclick="scrollToBottom()" title="滚动到底部">↓</button>
+    <div class="toast" id="toast"></div>
+
+    <script>
+        const API = '/api';
+        let autoScroll = true;
+        let packetCount = 0;
+        let expandedAll = false;
+
+        function showToast(msg, type) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.className = 'toast show ' + (type || '');
+            setTimeout(function() { t.className = 'toast'; }, 2000);
+        }
+
+        // ==================== SSE 实时通信 ====================
+
+        const evtSource = new EventSource(API + '/stream');
+        evtSource.onmessage = function(event) {
+            try {
+                const entry = JSON.parse(event.data);
+                appendPacketEntry(entry);
+                packetCount++;
+                document.getElementById('logCount').textContent = '报文: ' + packetCount;
+                document.getElementById('liveDot').style.display = 'inline-block';
+            } catch(e) {}
+        };
+        evtSource.onerror = function() {
+            document.getElementById('liveDot').style.display = 'none';
+        };
+
+        function appendPacketEntry(entry) {
+            const container = document.getElementById('logContainer');
+            const emptyEl = document.getElementById('emptyLog');
+            if (emptyEl) emptyEl.style.display = 'none';
+
+            const isRecv = entry.direction === 'RECV';
+            const cls = isRecv ? 'recv' : 'send';
+            const dirLabel = isRecv ? '← RECV' : '→ SEND';
+            const rawCls = isRecv ? 'pkt-raw' : 'pkt-raw send-raw';
+            const cnName = entry.cn_name || entry.cn || '';
+            const cn = entry.cn ? 'CN=' + entry.cn : '';
+            const mn = entry.mn || '';
+            const crc = entry.crc_valid !== undefined ? (entry.crc_valid ? '✓' : '✗') : '';
+            const crcCls = entry.crc_valid ? 'crc-ok' : 'crc-err';
+
+            let metaExtra = '';
+            if (isRecv) {
+                metaExtra = '| ' + (entry.address || '') + ' | MN=' + mn + ' | CRC:' + crc;
+            } else {
+                if (entry.target_addr) metaExtra = '| → ' + entry.target_addr;
+                if (entry.target_count) metaExtra += ' | ×' + entry.target_count;
+            }
+
+            const rawPacket = entry.raw_packet || '';
+            // 将报文中 ## 和 \r\n 高亮
+            const formattedRaw = escapeHtml(rawPacket)
+                .replace(/##/g, '<span style="color:#ff7043;">##</span>')
+                .replace(/\\r\\n/g, '<span style="color:#666;">↵</span>');
+
+            const div = document.createElement('div');
+            div.className = 'packet-entry ' + cls;
+            div.innerHTML =
+                '<div class="packet-meta" onclick="this.parentElement.classList.toggle(\'expanded\')">' +
+                '<span class="expand-icon">▶</span>' +
+                '<span class="dir-badge ' + cls + '">' + dirLabel + '</span>' +
+                '<span class="meta-time">' + (entry.time || '') + '</span>' +
+                '<span class="meta-cn">[' + cnName + ']</span>' +
+                '<span class="meta-info">' + cn + metaExtra + '</span>' +
+                '</div>' +
+                '<div class="packet-body"><pre class="' + rawCls + '">' + formattedRaw + '</pre></div>';
+
+            if (expandedAll) div.classList.add('expanded');
+
+            container.appendChild(div);
+
+            if (autoScroll) {
+                requestAnimationFrame(function() {
+                    container.scrollTop = container.scrollHeight;
+                });
+            }
+
+            // 限制DOM节点数量
+            while (container.children.length > 300) {
+                container.removeChild(container.firstChild);
+            }
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        }
+
+        // ==================== 日志操作 ====================
+
+        function expandAll() {
+            expandedAll = true;
+            document.querySelectorAll('.packet-entry').forEach(function(el) { el.classList.add('expanded'); });
+        }
+
+        function collapseAll() {
+            expandedAll = false;
+            document.querySelectorAll('.packet-entry').forEach(function(el) { el.classList.remove('expanded'); });
+        }
+
+        function toggleAutoScroll() {
+            autoScroll = !autoScroll;
+            var btn = document.getElementById('btnAutoScroll');
+            btn.textContent = autoScroll ? '📌 自动滚动' : '📍 手动滚动';
+            btn.className = autoScroll ? 'btn btn-blue btn-sm' : 'btn btn-outline btn-sm';
+            if (autoScroll) scrollToBottom();
+        }
+
+        function scrollToBottom() {
+            var c = document.getElementById('logContainer');
+            c.scrollTop = c.scrollHeight;
+        }
+
+        async function clearLogs() {
+            await fetch(API + '/logs/clear', { method: 'POST' });
+            document.getElementById('logContainer').innerHTML =
+                '<div class="empty-log" id="emptyLog"><div class="icon">⏳</div><div>等待通信报文...</div></div>';
+            packetCount = 0;
+            document.getElementById('logCount').textContent = '报文: 0';
+            showToast('日志已清空', 'ok');
+        }
+
+        // ==================== 因子操作 ====================
+
+        async function loadFactors() {
+            var res = await fetch(API + '/factors');
+            var data = await res.json();
+            var tbody = document.getElementById('factorsTable');
+            if (!data.data || !data.data.length) return;
+            tbody.innerHTML = data.data.map(function(f) {
+                return '<tr>' +
+                    '<td><code>' + f.code + '</code></td>' +
+                    '<td>' + f.name + '</td>' +
+                    '<td class="val" id="val-' + f.code + '">' + f.value.toFixed(2) + '</td>' +
+                    '<td><input class="input-sm" id="inp-' + f.code + '" value="' + f.value.toFixed(2) + '"> ' +
+                    '<button class="btn btn-blue btn-sm" onclick="setFactor(\'' + f.code + '\')">✓</button></td>' +
+                    '</tr>';
+            }).join('');
+        }
+
+        async function setFactor(code) {
+            var inp = document.getElementById('inp-' + code);
+            var val = parseFloat(inp.value);
+            if (isNaN(val)) { showToast('无效数值', 'err'); return; }
+            var res = await fetch(API + '/factors/' + code, {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ value: val })
+            });
+            var data = await res.json();
+            if (data.success) {
+                document.getElementById('val-' + code).textContent = val.toFixed(2);
+                showToast(code + ' = ' + val.toFixed(2), 'ok');
+            }
+        }
+
+        async function setAllZero() {
+            if (!confirm('确定将所有数据归零？')) return;
+            await fetch(API + '/factors/zero', { method: 'POST' });
+            showToast('全部归零', 'ok');
+            loadFactors();
+        }
+
+        async function resetDefault() {
+            await fetch(API + '/factors/default', { method: 'POST' });
+            showToast('已恢复默认值', 'ok');
+            loadFactors();
+        }
+
+        // ==================== 连接列表 ====================
+
+        async function loadConnections() {
+            var res = await fetch(API + '/connections');
+            var data = await res.json();
+            var tbody = document.getElementById('connTable');
+            var noConn = document.getElementById('noConn');
+            if (!data.data || !data.data.length) {
+                tbody.innerHTML = '';
+                noConn.style.display = 'block';
+                document.getElementById('connCount').textContent = '连接: 0';
+                return;
+            }
+            noConn.style.display = 'none';
+            document.getElementById('connCount').textContent = '连接: ' + data.data.length;
+            tbody.innerHTML = data.data.map(function(c) {
+                var dotCls = c.connected ? 'status-online' : 'status-offline';
+                return '<tr><td>' + c.id + '</td><td>' + c.address +
+                    '</td><td>' + c.total_packets + '</td>' +
+                    '<td><span class="status-dot ' + dotCls + '"></span>' +
+                    (c.connected ? '在线' : '离线') + '</td></tr>';
+            }).join('');
+        }
+
+        // ==================== 推送与配置 ====================
+
+        async function manualPush(cn) {
+            var res = await fetch(API + '/push', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ cn: cn })
+            });
+            var data = await res.json();
+            showToast(data.message, data.success ? 'ok' : 'err');
+        }
+
+        async function updateConfig() {
+            var res = await fetch(API + '/config', {
+                method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    st: document.getElementById('cfgST').value,
+                    mn: document.getElementById('cfgMN').value,
+                    pw: document.getElementById('cfgPW').value
+                })
+            });
+            var data = await res.json();
+            showToast(data.message, data.success ? 'ok' : 'err');
+            if (data.success) {
+                // 延迟一下再读取，确保服务端已更新
+                setTimeout(loadConfig, 300);
+            }
+        }
+
+        async function loadConfig() {
+            try {
+                var res = await fetch(API + '/status');
+                var data = await res.json();
+                if (data.success && data.data) {
+                    document.getElementById('cfgST').value = data.data.st;
+                    document.getElementById('cfgMN').value = data.data.mn;
+                    document.getElementById('cfgPW').value = data.data.pw;
+                }
+            } catch(e) {}
+        }
+
+        // 初始加载
+        loadConfig();
+        loadFactors();
+        loadConnections();
+        setInterval(function() { loadFactors(); loadConnections(); }, 5000);
+
+        // 滚动监听
+        document.getElementById('logContainer').addEventListener('scroll', function() {
+            var el = this;
+            var atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
+            if (!atBottom && autoScroll) {
+                autoScroll = false;
+                document.getElementById('btnAutoScroll').textContent = '📍 手动滚动';
+                document.getElementById('btnAutoScroll').className = 'btn btn-outline btn-sm';
+            }
+        });
+    </script>
+</body>
+</html>
